@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build a small static (musl) xpilot-meta binary and ship it on scratch.
-FROM rust:1-alpine AS build
+FROM rust:1-alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33 AS build
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY Cargo.toml Cargo.lock* ./
