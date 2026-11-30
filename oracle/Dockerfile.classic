@@ -1,0 +1,25 @@
+# Test oracle: builds the classic (non-open-source) meta server from a local
+# checkout of xpilot-org/xpilot-meta-classic. Used ONLY to prove that the
+# acceptance suite describes real classic behaviour. No classic code lives in
+# this repository; the build context is the private checkout.
+#
+#   docker build -f oracle/Dockerfile.classic \
+#     --build-arg MAX_SILENT=20 -t xpilot-meta-classic-oracle /path/to/xpilot-meta-classic
+#
+# MAX_SILENT (server expiry, classic default 370 s) can be shortened so the
+# expiry tests finish quickly. Nothing else is changed.
+FROM gcc:11 AS build
+ARG MAX_SILENT=370
+COPY src /xpilot/src
+COPY doc /xpilot/doc
+RUN sed -i "s/^#define MAX_SILENT.*/#define MAX_SILENT\t${MAX_SILENT}/" /xpilot/src/h/server.h \
+ && grep -n MAX_SILENT /xpilot/src/h/server.h \
+ && mkdir -p /xpilot/var \
+ && cd /xpilot/src && make install DESTPROG=/xpilot/xpilotms \
+ && rm -rf /xpilot/src
+
+FROM scratch
+COPY --from=build /xpilot /xpilot
+WORKDIR /xpilot
+EXPOSE 4400 4401 4402 4403 4401/udp 5500/udp
+CMD ["/xpilot/xpilotms", "-log"]
