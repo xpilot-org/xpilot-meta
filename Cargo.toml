@@ -1,0 +1,22 @@
+[package]
+name = "xpilot-meta"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-only"
+description = "Open-source, stateless XPilot meta server (classic protocol compatible)"
+repository = "https://github.com/xpilot-org/xpilot-meta"
+default-run = "xpilot-meta"
+
+[[bin]]
+name = "xpilot-meta"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "io-util", "signal"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - name: Format check
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --all-targets
+        continue-on-error: true
+      - name: Unit tests
+        run: cargo test --release --locked
+      - name: Release build
+        run: cargo build --release --locked
+
+  acceptance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build meta image
+        run: docker build -t xpilot-meta:ci .
+      - name: Conformance + robustness suite (new implementation)
+        run: |
+          set -e
+          NET=xpmeta-ci
+          docker network create "$NET"
+          docker run -d --name meta --network "$NET" xpilot-meta:ci --expire 20
+          sleep 2
+          MIP=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$NET\").IPAddress}}" meta)
+          docker run --rm --network "$NET" \
+            -v "$PWD/acceptance:/acceptance:ro" -w /acceptance \
+            -e META_HOST="$MIP" -e META_IMPL=new -e META_EXPIRE=20 \
+            python:3.13-slim python3 -m unittest -v test_meta test_robustness
+      # The game-server compatibility phase (test_meta.T11GameServer) and the
+      # classic reference-oracle run need external images (the classic game
+      # server and the private classic meta) and are run with
+      # scripts/acceptance.sh outside CI.
