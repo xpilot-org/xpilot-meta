@@ -1,14 +1,14 @@
 # xpilot-meta
 
-An open-source, **stateless** reimplementation of the XPilot meta server.
+A modern, **Rust-based** reimagining of the XPilot meta server, compatible with
+the classic meta protocol.
 
-XPilot clients discover public game servers by talking to a meta server. The
-classic meta server is **not** open source (copyright Bert Gijsbers and Ken
-Ronny Schouten) and still speaks this protocol on `meta.xpilot.org`. This is a
-new, clean-room implementation that is wire-compatible with the classic meta
-protocol. No classic code is used; it was written from the protocol spec in
-[`docs/PROTOCOL.md`](docs/PROTOCOL.md), derived from the classic meta's
-behaviour and the GPL XPilot 4.5.5 game server and client.
+XPilot clients discover public game servers by talking to a meta server, which
+keeps a live directory of the game servers currently online. `xpilot-meta`
+speaks the same protocol as the meta on `meta.xpilot.org`, so existing clients
+and game servers work with it unchanged. It is **stateless**: the only state is
+the set of game servers currently reporting, held in memory. The protocol is
+documented in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
 ## Ports
 
@@ -25,38 +25,27 @@ behaviour and the GPL XPilot 4.5.5 game server and client.
 
 This meta keeps **no nickname / player-name database** and no persistence. The
 only state is the set of game servers currently reporting, held in memory and
-expired automatically. The classic `nick`/`removenick` commands are accepted but
-do nothing, and port 4403 is always empty. See the end of `docs/PROTOCOL.md` for
-the full list of deliberate differences from the classic server.
+expired automatically. The `nick`/`removenick` commands are accepted but do
+nothing, and port 4403 is always empty. See the end of `docs/PROTOCOL.md` for
+the full list of differences from the classic protocol.
 
-## Language choice: Rust
+## Why Rust
 
-Bjørn suggested Bun (TypeScript) or Rust. **Rust was chosen.**
+The meta server is a small, long-running network daemon with six listeners (two
+UDP, four TCP) that is directly exposed to the public internet and to arbitrary,
+malformed UDP input. Rust fits that job well:
 
-The meta server is a small, long-running network daemon with six listeners
-(two UDP, four TCP) that is directly exposed to the public internet and to
-hostile, malformed UDP input. Writing the acceptance suite first turned up the
-decisive point: the classic C++ meta **segfaults** on several trivially
-malformed datagrams (a `NULL` dereference in `Check_version()` and in the
-report-port parser, triggered by empty, NUL-only or all-control-character
-packets). Reliability against untrusted input is the single most important
-property here.
-
-- **Robustness / safety.** Rust's memory safety eliminates exactly the class of
-  crash the classic server suffers. The daemon must stay up for months facing
-  arbitrary packets; the robustness suite (`acceptance/test_robustness.py`)
-  passes on this implementation and is an expected failure on the classic one.
+- **Safety against hostile input.** Memory safety means malformed or malicious
+  datagrams can't corrupt memory or take the daemon down, which matters for a
+  service that has to stay up for months. The robustness suite
+  (`acceptance/test_robustness.py`) exercises this.
 - **Small static binary.** A statically linked musl build runs on `scratch`
-  (a ~`few`-MB image, no runtime, no interpreter), which fits the project's
-  infrastructure-as-code goal far better than shipping a Bun/Node runtime.
-- **Robust async UDP + TCP.** Tokio gives clean concurrent handling of the UDP
-  registration/report sockets and the TCP query ports with no GC pauses.
-- **Operational simplicity.** One binary, no dependencies to keep patched at
-  runtime, trivial to drop onto the DigitalOcean droplet or a container host.
-
-Bun would have been quicker to write, but for a public-facing, hostile-input,
-long-lived daemon that must be a drop-in for a server whose main weakness is
-crashing on bad packets, Rust's safety and small static footprint win.
+  (a few-MB image, no runtime, no interpreter), which suits an
+  infrastructure-as-code deployment.
+- **Robust async UDP + TCP.** Tokio handles the UDP registration/report sockets
+  and the TCP query ports concurrently with no GC pauses.
+- **Operational simplicity.** One binary, nothing to keep patched at runtime,
+  trivial to drop onto a droplet or container host.
 
 ## Build and run
 
@@ -84,15 +73,15 @@ docker run --rm \
 Unit tests (protocol helpers): `cargo test`.
 
 A language-agnostic, black-box [acceptance suite](acceptance/) talks to a meta
-only over the network ports and runs against both this implementation and the
-classic reference. It is the definition of "compatible", and was written before
-this server was implemented.
+only over the network ports and defines what "compatible" means. It runs against
+this implementation and against the classic meta as a compatibility reference,
+and was written before this server was implemented.
 
 ```sh
 # against this implementation
 scripts/acceptance.sh xpilot-meta:dev new 20 -- --expire 20
 
-# against the classic reference oracle (built from the private classic checkout)
+# against the classic meta as a compatibility reference
 GAMESERVER_IMAGE=xpilot-classic-server:4.5.5 \
 GAMESERVER_META_IMAGE=xpilot-meta-classic-oracle:default \
   scripts/acceptance.sh xpilot-meta-classic-oracle:short classic 20

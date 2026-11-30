@@ -3,7 +3,7 @@ name = "xpilot-meta"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-2.0-only"
-description = "Open-source, stateless XPilot meta server (classic protocol compatible)"
+description = "A modern, Rust-based reimagining of the XPilot meta server (compatible with the classic protocol)"
 repository = "https://github.com/xpilot-org/xpilot-meta"
 default-run = "xpilot-meta"
 

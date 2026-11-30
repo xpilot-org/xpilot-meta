@@ -1,7 +1,6 @@
-//! Open-source, stateless XPilot meta server.
-//!
-//! Clean-room reimplementation of the classic meta protocol (see
-//! `docs/PROTOCOL.md`). Listens on the classic ports:
+//! A modern, Rust-based reimagining of the XPilot meta server, compatible with
+//! the classic meta protocol (see `docs/PROTOCOL.md`). Stateless by design.
+//! Listens on the classic ports:
 //!   UDP 5500  game-server registration/updates/removals
 //!   UDP 4401  report queries
 //!   TCP 4400  interactive user port

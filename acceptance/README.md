@@ -3,7 +3,8 @@
 A black-box, language-agnostic conformance suite for an XPilot meta server. It
 talks to a meta **only over the network ports** described in
 [`docs/PROTOCOL.md`](../docs/PROTOCOL.md), so the same suite runs against the
-classic C++ meta (used as a reference oracle) and against this implementation.
+classic meta (used as a compatibility reference oracle) and against this
+implementation.
 
 Written to this suite *before* the server was implemented. It is the definition
 of "compatible".
@@ -32,11 +33,11 @@ output is checked against what a real client would accept.
 
 ## Reference oracle
 
-The classic meta is **not open source** and no classic code is vendored here.
-`oracle/Dockerfile.classic` builds it from a local checkout of the private
-`xpilot-org/xpilot-meta-classic` repo, used only to prove the suite describes
-real classic behaviour. Its one build-time change shortens the hard-coded
-`MAX_SILENT` expiry so the expiry tests finish quickly.
+No classic code is vendored here. `oracle/Dockerfile.classic` builds the classic
+meta from a local checkout of the `xpilot-org/xpilot-meta-classic` repo, used
+only to confirm the suite describes real classic behaviour. Its one build-time
+change shortens the hard-coded `MAX_SILENT` expiry so the expiry tests finish
+quickly.
 
 ```sh
 # build the oracle from the private classic checkout (two expiry variants)
@@ -78,8 +79,7 @@ See the docstrings in `test_meta.py` for every environment variable.
 
 The protocol conformance (`test_meta`) passes in full against the classic
 oracle. The `test_robustness` module is **expected to fail on classic**: the
-classic daemon segfaults (a NULL dereference in `Check_version()` and in the
-report-port parser) on empty, NUL-only or all-control-character datagrams.
-Those crashes are a chief reason for the rewrite, so the suite records them as
-expected failures when `META_IMPL=classic` and requires them to pass when
-`META_IMPL=new`.
+classic daemon crashes (a NULL dereference in `Check_version()` and in the
+report-port parser) on empty, NUL-only or all-control-character datagrams. The
+suite records these as expected failures when `META_IMPL=classic` and requires
+them to pass when `META_IMPL=new`.

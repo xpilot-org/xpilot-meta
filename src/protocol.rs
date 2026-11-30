@@ -1,7 +1,6 @@
-//! Wire-format helpers for the classic XPilot meta protocol.
+//! Wire-format helpers for the XPilot meta protocol.
 //!
-//! Clean-room implementation written to `docs/PROTOCOL.md`. No code is taken
-//! from the (closed-source) classic meta server.
+//! Implemented from the protocol spec in `docs/PROTOCOL.md`.
 
 /// Classic port assignments.
 pub const UDP_SERVER_PORT: u16 = 5500; // registrations/updates/removals

@@ -1,12 +1,11 @@
 # XPilot classic meta protocol
 
 This describes the wire protocol spoken by the classic XPilot meta server
-(`meta.xpilot.org`, the C++ "mpilot"/`meta2` daemon by Bert Gijsbers and Ken
-Ronny Schouten), the XPilot 4.5.x game server (`src/server/metaserver.c`) and the
-classic client (`src/client/welcome.c`). It was written by observing the
-classic daemon's behaviour and reading the GPL game server and client. It is the
-specification for this clean-room implementation and for the black-box
-acceptance suite in [`acceptance/`](../acceptance).
+(`meta.xpilot.org`, the `meta2` daemon), the XPilot 4.5.x game server
+(`src/server/metaserver.c`) and the classic client (`src/client/welcome.c`).
+It was written by observing the classic daemon's behaviour and reading the GPL
+game server and client. It is the specification for this implementation and for
+the black-box acceptance suite in [`acceptance/`](../acceptance).
 
 Statements marked **classic quirk** are observable classic behaviour that no
 known client depends on. The new implementation may differ there; see

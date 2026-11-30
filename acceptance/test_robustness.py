@@ -1,9 +1,9 @@
 """Robustness checks for an XPilot meta server.
 
-These feed the server port (UDP 5500) packets that the *classic* C++ meta
-server crashes on (a NULL dereference in Check_version() when a datagram sets
-no server, e.g. an empty, NUL-only or all-control-character datagram). They
-document the main reliability motivation for the clean-room rewrite.
+These feed the server port (UDP 5500) packets that the classic meta server
+crashes on (a NULL dereference in Check_version() when a datagram sets no
+server, e.g. an empty, NUL-only or all-control-character datagram). They verify
+this implementation survives such input.
 
   META_IMPL=new      the meta must survive every packet (tests run)
   META_IMPL=classic  the crash is expected; each test is reported as an

@@ -1,7 +1,7 @@
 """Black-box acceptance suite for an XPilot meta server.
 
 Talks to the meta only over its network ports (see docs/PROTOCOL.md), so it
-runs unchanged against the classic C++ meta and against this implementation.
+runs unchanged against the classic meta and against this implementation.
 Python 3.9+ standard library only.
 
 Configuration (environment):
