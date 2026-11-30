@@ -261,6 +261,38 @@ Both write a text file with CRLF line endings and close. At most 10 concurrent
 connections each. The nick list is empty because the database is gone (the
 Docker build of the classic meta already runs without it).
 
+## 6. Reachability probing (optional)
+
+Many game servers register while sitting behind NAT or a firewall, so clients
+cannot actually reach them. When reachability probing is enabled, the meta
+sends a short XPilot *contact* probe to each registered server's advertised
+address and lists only the servers that reply; unanswered servers are hidden and
+re-checked periodically, so a server that becomes unreachable drops off the list
+and one that comes back reappears.
+
+The probe is a 9-byte UDP datagram sent to the server's `(IP, advertised port)`:
+
+```
+offset  bytes        meaning
+0..3    00 00 F4 ED  contact magic, big-endian (low 16 bits are the real
+                     magic word, 0xF4ED; see src/common/pack.h in the game
+                     source). The high (version) bits are zero.
+4       70 ('p')     packet type
+5       00
+6..7    <src port>   big-endian UDP source port of the probe socket
+8       01
+```
+
+A live XPilot server recognises the magic word and answers — with a contact
+reply, or, because the version bits are zero, a version-mismatch reply. Either
+reply proves the server is reachable; the meta only checks that *some* datagram
+comes back within a timeout. No reply within the timeout marks the server
+unreachable.
+
+This mirrors the behaviour first implemented by Piotr Kamisiński's Python meta
+server (GPL-2.0). It is off in the classic protocol (which lists every
+registered server) and configurable here.
+
 ## Deliberate differences in the new implementation
 
 * Stateless: no nickname database. `nick`/`removenick` answer that
@@ -275,3 +307,5 @@ Docker build of the classic meta already runs without it).
   listings are never served from a stale per-second cache.
 * Only a datagram whose first line is `server ...` followed by `remove`
   removes a server; other junk is ignored.
+* Optional reachability probing (section 6): when enabled, only servers that
+  answer a contact probe are listed. Off by convention in the classic protocol.

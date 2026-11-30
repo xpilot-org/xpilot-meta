@@ -34,6 +34,11 @@ pub struct Server {
     pub status: String,
     pub last_seen: Instant,
     pub last_seen_wall: SystemTime,
+    // Reachability (see ServerPinger in src/probe.rs). `reachable` gates
+    // listing when probing is enabled; it is carried across updates.
+    pub reachable: bool,
+    pub last_probe: Option<Instant>,
+    pub rtt: Option<Duration>,
 }
 
 impl Server {
@@ -61,6 +66,9 @@ impl Server {
             status: String::new(),
             last_seen: Instant::now(),
             last_seen_wall: SystemTime::now(),
+            reachable: false,
+            last_probe: None,
+            rtt: None,
         }
     }
 
@@ -121,6 +129,8 @@ fn uptime(stime: i64) -> String {
 pub struct Registry {
     servers: Vec<Server>,
     max_silent: Duration,
+    // When true, only servers confirmed reachable by the pinger are listed.
+    probe: bool,
 }
 
 impl Registry {
@@ -128,6 +138,43 @@ impl Registry {
         Registry {
             servers: Vec::new(),
             max_silent,
+            probe: false,
+        }
+    }
+
+    /// Enable/disable reachability filtering of listings.
+    pub fn set_probe_enabled(&mut self, enabled: bool) {
+        self.probe = enabled;
+    }
+
+    /// A server is listable unless reachability filtering is on and it has not
+    /// been confirmed reachable (new or currently-unreachable servers).
+    fn listable(&self, s: &Server) -> bool {
+        !self.probe || s.reachable
+    }
+
+    /// (ip, advertised port) of every server due for a reachability probe:
+    /// never probed, or last probed more than `interval` ago.
+    pub fn due_for_probe(&self, interval: Duration) -> Vec<(Ipv4Addr, i64)> {
+        let now = Instant::now();
+        self.servers
+            .iter()
+            .filter(|s| match s.last_probe {
+                None => true,
+                Some(t) => now.duration_since(t) >= interval,
+            })
+            .map(|s| (s.ip, s.port))
+            .collect()
+    }
+
+    /// Record a probe result for (ip, port) if that server still exists.
+    /// `rtt == Some` means a reply came back (reachable); `None` means timeout.
+    pub fn mark_probe(&mut self, ip: Ipv4Addr, port: i64, rtt: Option<Duration>) {
+        if let Some(i) = self.find_ip_port(ip, port) {
+            let s = &mut self.servers[i];
+            s.reachable = rtt.is_some();
+            s.rtt = rtt;
+            s.last_probe = Some(Instant::now());
         }
     }
 
@@ -166,13 +213,18 @@ impl Registry {
 
     /// Program-port / report snapshot (already-cleaned callers).
     pub fn program_lines(&self) -> String {
-        self.servers.iter().map(|s| s.program_line()).collect()
+        self.servers
+            .iter()
+            .filter(|s| self.listable(s))
+            .map(|s| s.program_line())
+            .collect()
     }
 
     pub fn program_lines_since(&self, since: Option<Instant>) -> String {
         let now = Instant::now();
         self.servers
             .iter()
+            .filter(|s| self.listable(s))
             .filter(|s| match since {
                 Some(t) => s.last_seen >= t,
                 None => now.duration_since(s.last_seen) <= self.max_silent,
@@ -185,6 +237,7 @@ impl Registry {
     pub fn program_lines_after_wall(&self, unix_secs: i64) -> String {
         self.servers
             .iter()
+            .filter(|s| self.listable(s))
             .filter(|s| {
                 let secs = s
                     .last_seen_wall
@@ -205,6 +258,7 @@ impl Registry {
     pub fn listing(&self, min_users: i64) -> String {
         self.servers
             .iter()
+            .filter(|s| self.listable(s))
             .filter(|s| s.users >= min_users)
             .map(|s| s.listing_line())
             .collect()

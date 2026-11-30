@@ -29,6 +29,26 @@ expired automatically. The `nick`/`removenick` commands are accepted but do
 nothing, and port 4403 is always empty. See the end of `docs/PROTOCOL.md` for
 the full list of differences from the classic protocol.
 
+## Reachability probing
+
+Many game servers register while behind NAT or a firewall, so clients can't
+actually reach them. With probing enabled (the default), the meta sends a short
+XPilot contact probe to each registered server's advertised address and lists
+only the servers that reply; unreachable ones are hidden and re-checked
+periodically, so a server that goes away drops off the list and one that comes
+back reappears. The wire format of the listing is unchanged, so clients need no
+changes.
+
+```sh
+./target/release/xpilot-meta --no-probe              # list every server (classic behaviour)
+./target/release/xpilot-meta --probe-interval 60 --probe-timeout 2
+```
+
+Options: `--probe` / `--no-probe` (default on), `--probe-interval SECONDS`
+(default 60), `--probe-timeout SECONDS` (default 2). Also `XPILOT_META_PROBE`,
+`XPILOT_META_PROBE_INTERVAL`, `XPILOT_META_PROBE_TIMEOUT`. See section 6 of
+[`docs/PROTOCOL.md`](docs/PROTOCOL.md) for the probe packet.
+
 ## Why Rust
 
 The meta server is a small, long-running network daemon with six listeners (two
@@ -88,6 +108,13 @@ GAMESERVER_META_IMAGE=xpilot-meta-classic-oracle:default \
 ```
 
 See [`acceptance/README.md`](acceptance/README.md).
+
+## Credits
+
+Reachability probing — pinging each registered game server and listing only the
+ones that respond — was first implemented by Piotr Kamisiński (Rotunda) in his
+Python XPilot meta server (GPL-2.0). The probe packet and the probe/response
+logic here are ported from that work.
 
 ## License
 

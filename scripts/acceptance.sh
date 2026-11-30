@@ -47,7 +47,12 @@ run_suite() {   # <net> <meta-ip> <modules> <extra env...>
 # ---- phase 1: conformance + robustness, short-expiry meta -----------------
 NET1="$RUN-1"
 $DOCKER network create "$NET1" >/dev/null
-$DOCKER run -d --name "$NET1-meta" --network "$NET1" "$IMAGE" "$@" >/dev/null
+# The conformance/robustness suite uses fake servers that cannot answer a
+# reachability probe, so run the new meta with probing off (classic never
+# probes). Probing is covered on its own in phase 3.
+if [ "$IMPL" = "new" ]; then P1EXTRA="--no-probe"; else P1EXTRA=""; fi
+# shellcheck disable=SC2086
+$DOCKER run -d --name "$NET1-meta" --network "$NET1" "$IMAGE" "$@" $P1EXTRA >/dev/null
 TORN="$DOCKER rm -f $NET1-meta; $DOCKER network rm $NET1"
 sleep 1
 MIP1=$($DOCKER inspect -f "{{(index .NetworkSettings.Networks \"$NET1\").IPAddress}}" "$NET1-meta")
@@ -76,6 +81,26 @@ if [ -n "${GAMESERVER_IMAGE:-}" ]; then
         echo "---- phase 2 meta logs ----"; $DOCKER logs "$NET2-meta" 2>&1 | tail -20
         echo "---- game server logs ----"; $DOCKER logs "$NET2-gs" 2>&1 | tail -20
         status=$gstatus
+    fi
+fi
+
+# ---- phase 3: reachability probing, new implementation only ----------------
+# Start the new meta with probing enabled and a short interval, and check that a
+# server that answers a contact probe is listed while one that does not is not.
+if [ "$IMPL" = "new" ]; then
+    NET3="$RUN-3"
+    $DOCKER network create "$NET3" >/dev/null
+    $DOCKER run -d --name "$NET3-meta" --network "$NET3" "$IMAGE" \
+        --probe --probe-interval 2 --probe-timeout 1 --expire 60 >/dev/null
+    TORN="$TORN; $DOCKER rm -f $NET3-meta; $DOCKER network rm $NET3"
+    sleep 1
+    MIP3=$($DOCKER inspect -f "{{(index .NetworkSettings.Networks \"$NET3\").IPAddress}}" "$NET3-meta")
+    rstatus=0
+    run_suite "$NET3" "$MIP3" "test_reachability" \
+        -e META_PROBE=1 -e META_PROBE_INTERVAL=2 || rstatus=$?
+    if [ "$rstatus" -ne 0 ]; then
+        echo "---- phase 3 meta logs ----"; $DOCKER logs "$NET3-meta" 2>&1 | tail -30
+        status=$rstatus
     fi
 fi
 

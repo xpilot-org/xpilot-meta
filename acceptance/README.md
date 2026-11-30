@@ -26,6 +26,7 @@ of "compatible".
 | `test_meta.T11GameServer` | a real `xpilot-classic-server:4.5.5` registers and is listed |
 | `test_meta.T12Differences` | documented differences (nick/operator commands) |
 | `test_robustness` | hostile packets that must not crash the meta |
+| `test_reachability` | reachability probing: reachable server listed, unreachable not, flapping (new impl, probing on) |
 
 The `client_parse()` helper in `test_meta.py` re-implements the classic client's
 `Add_meta_line()` line parser (GPL, `src/client/welcome.c`), so program-port
@@ -71,6 +72,9 @@ You can also point the suite at a meta reachable on the network directly:
 
 ```sh
 META_HOST=127.0.0.1 python3 -m unittest -v acceptance.test_meta acceptance.test_robustness
+
+# reachability tests need a meta started with probing on (new impl):
+META_HOST=127.0.0.1 META_PROBE=1 python3 -m unittest -v acceptance.test_reachability
 ```
 
 See the docstrings in `test_meta.py` for every environment variable.

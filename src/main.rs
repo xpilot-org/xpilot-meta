@@ -8,6 +8,7 @@
 //!   TCP 4402  FAQ port
 //!   TCP 4403  nick port (always empty)
 
+mod probe;
 mod protocol;
 mod state;
 mod text;
@@ -18,6 +19,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
+use tokio::task::JoinSet;
 
 use protocol::*;
 use state::Registry;
@@ -33,6 +35,9 @@ struct Config {
     prog_port: u16,
     faq_port: u16,
     nick_port: u16,
+    probe: bool,
+    probe_interval: Duration,
+    probe_timeout: Duration,
 }
 
 impl Default for Config {
@@ -46,6 +51,9 @@ impl Default for Config {
             prog_port: TCP_PROG_PORT,
             faq_port: TCP_FAQ_PORT,
             nick_port: TCP_NICK_PORT,
+            probe: true,
+            probe_interval: Duration::from_secs(60),
+            probe_timeout: Duration::from_secs(2),
         }
     }
 }
@@ -60,6 +68,23 @@ fn parse_args() -> Config {
     if let Ok(v) = std::env::var("XPILOT_META_BIND") {
         if let Ok(a) = v.parse() {
             c.bind = a;
+        }
+    }
+    if let Ok(v) = std::env::var("XPILOT_META_PROBE") {
+        match v.trim().to_ascii_lowercase().as_str() {
+            "0" | "false" | "no" | "off" => c.probe = false,
+            "1" | "true" | "yes" | "on" => c.probe = true,
+            _ => {}
+        }
+    }
+    if let Ok(v) = std::env::var("XPILOT_META_PROBE_INTERVAL") {
+        if let Ok(n) = v.parse::<u64>() {
+            c.probe_interval = Duration::from_secs(n.max(1));
+        }
+    }
+    if let Ok(v) = std::env::var("XPILOT_META_PROBE_TIMEOUT") {
+        if let Ok(n) = v.parse::<u64>() {
+            c.probe_timeout = Duration::from_secs(n.max(1));
         }
     }
     let mut args = std::env::args().skip(1);
@@ -79,10 +104,28 @@ fn parse_args() -> Config {
                     }
                 }
             }
+            "--probe" => c.probe = true,
+            "--no-probe" => c.probe = false,
+            "--probe-interval" => {
+                if let Some(v) = args.next() {
+                    if let Ok(n) = v.parse::<u64>() {
+                        c.probe_interval = Duration::from_secs(n.max(1));
+                    }
+                }
+            }
+            "--probe-timeout" => {
+                if let Some(v) = args.next() {
+                    if let Ok(n) = v.parse::<u64>() {
+                        c.probe_timeout = Duration::from_secs(n.max(1));
+                    }
+                }
+            }
             "--help" | "-h" => {
                 eprintln!(
                     "xpilot-meta [--expire SECONDS] [--bind IP]\n\
-                     Env: XPILOT_META_EXPIRE, XPILOT_META_BIND"
+                     \t[--probe|--no-probe] [--probe-interval SECONDS] [--probe-timeout SECONDS]\n\
+                     Env: XPILOT_META_EXPIRE, XPILOT_META_BIND, XPILOT_META_PROBE,\n\
+                     \tXPILOT_META_PROBE_INTERVAL, XPILOT_META_PROBE_TIMEOUT"
                 );
                 std::process::exit(0);
             }
@@ -96,6 +139,9 @@ fn parse_args() -> Config {
 async fn main() -> std::io::Result<()> {
     let cfg = parse_args();
     let reg: Shared = Arc::new(Mutex::new(Registry::new(cfg.expire)));
+    if let Ok(mut r) = reg.lock() {
+        r.set_probe_enabled(cfg.probe);
+    }
 
     // Background expiry sweep so report/list stay consistent even when idle.
     {
@@ -107,6 +153,53 @@ async fn main() -> std::io::Result<()> {
                 tick.tick().await;
                 if let Ok(mut r) = reg.lock() {
                     r.clean();
+                }
+            }
+        });
+    }
+
+    // Background reachability pinger: probe each registered server's advertised
+    // address and list only those that reply. Ported from Piotr Kamisiński's
+    // Python meta server (see src/probe.rs and README Credits).
+    if cfg.probe {
+        let reg = reg.clone();
+        let interval = cfg.probe_interval;
+        let timeout = cfg.probe_timeout;
+        tokio::spawn(async move {
+            // Tick often so newly registered servers are probed promptly;
+            // `due_for_probe` enforces the per-server interval.
+            let tick_period = interval.min(Duration::from_secs(2)).max(Duration::from_secs(1));
+            let mut tick = tokio::time::interval(tick_period);
+            loop {
+                tick.tick().await;
+                let due: Vec<(Ipv4Addr, i64)> = match reg.lock() {
+                    Ok(r) => r.due_for_probe(interval),
+                    Err(_) => continue,
+                };
+                if due.is_empty() {
+                    continue;
+                }
+                let mut set: JoinSet<(Ipv4Addr, i64, Option<Duration>)> = JoinSet::new();
+                for (ip, port) in due {
+                    if !(1..=65535).contains(&port) {
+                        // Un-probeable advertised port; mark unreachable.
+                        if let Ok(mut r) = reg.lock() {
+                            r.mark_probe(ip, port, None);
+                        }
+                        continue;
+                    }
+                    set.spawn(async move {
+                        let target = SocketAddr::from((ip, port as u16));
+                        let rtt = probe::probe_once(target, timeout).await;
+                        (ip, port, rtt)
+                    });
+                }
+                while let Some(res) = set.join_next().await {
+                    if let Ok((ip, port, rtt)) = res {
+                        if let Ok(mut r) = reg.lock() {
+                            r.mark_probe(ip, port, rtt);
+                        }
+                    }
                 }
             }
         });
@@ -124,6 +217,15 @@ async fn main() -> std::io::Result<()> {
         cfg.server_port, cfg.report_port, cfg.user_port, cfg.prog_port, cfg.faq_port, cfg.nick_port,
         cfg.expire.as_secs()
     );
+    if cfg.probe {
+        eprintln!(
+            "reachability probing on: only servers that answer a contact probe are listed (interval {}s, timeout {}s)",
+            cfg.probe_interval.as_secs(),
+            cfg.probe_timeout.as_secs()
+        );
+    } else {
+        eprintln!("reachability probing off: all registered servers are listed");
+    }
 
     tokio::select! {
         r = udp_server_loop(server, reg.clone()) => r?,
