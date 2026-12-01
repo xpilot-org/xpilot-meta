@@ -68,7 +68,18 @@ async fn handle(req: Request, env: Env) -> Result<Response> {
                 "endpoints": ["/healthz", "/v1/servers.json", "/v1/heartbeat"],
             }),
         ),
-        (Method::Get | Method::Head, "/v1/servers.json") => forward(req, &env).await,
+        (Method::Get | Method::Head, "/v1/servers.json") => {
+            // Notices are applied here in the front door so a warm Durable
+            // Object isolate (kept alive by the 30s expiry alarm) cannot
+            // serve a pre-deploy script that predates the notices field.
+            attach_notices(
+                forward(req, &env).await?,
+                &env,
+                AUDIENCE_CLIENT,
+                Some("public, max-age=5"),
+            )
+            .await
+        }
         (Method::Post, "/v1/heartbeat") => heartbeat(req, &env).await,
         (Method::Get | Method::Head, "/v1/heartbeat") => {
             error_json(405, "POST JSON heartbeats to this path")
@@ -157,7 +168,36 @@ async fn heartbeat(mut req: Request, env: &Env) -> Result<Response> {
     });
     let _ = url;
     let do_req = Request::new_with_init(&format!("{do_url}"), &init)?;
-    forward(do_req, env).await
+    attach_notices(forward(do_req, env).await?, env, AUDIENCE_SERVER, None).await
+}
+
+/// Overlay the audience-filtered `notices` array onto a JSON object body.
+///
+/// The Durable Object also attaches notices once it is running the new
+/// class, but the front door always overwrites the field so clients see
+/// the current `NOTICES_JSON` immediately after a deploy.
+async fn attach_notices(
+    mut resp: Response,
+    env: &Env,
+    audience: &str,
+    cache_control: Option<&str>,
+) -> Result<Response> {
+    let status = resp.status_code();
+    if !(200..300).contains(&status) {
+        return Ok(resp);
+    }
+    let mut body: serde_json::Value = resp.json().await?;
+    if !body.is_object() {
+        return json_response(status, &body);
+    }
+    let raw = env.var("NOTICES_JSON").ok().map(|v| v.to_string());
+    let notices = notices_from_env(raw.as_deref(), audience, now_ms());
+    body["notices"] = serde_json::to_value(&notices).unwrap_or_else(|_| serde_json::json!([]));
+    let mut out = json_response(status, &body)?;
+    if let Some(cc) = cache_control {
+        out.headers_mut().set("cache-control", cc)?;
+    }
+    Ok(out)
 }
 
 fn items_as_json(items: &[HeartbeatItem]) -> serde_json::Value {

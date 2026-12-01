@@ -401,7 +401,9 @@ environment variable: a JSON array of notice objects (default `[]`).
 The empty default is intentional so no banner is shown until upgrade
 documentation is ready. Edit the variable in
 [`worker/wrangler.toml`](../worker/wrangler.toml) or the Cloudflare
-dashboard and redeploy.
+dashboard and redeploy. The Worker front door applies `notices` on
+every response so a change takes effect immediately, even if the
+Durable Object isolate is still warm from its 30-second expiry alarm.
 
 Invalid JSON, or an individual malformed notice (missing `id` / `text`,
 unknown `level`, unparseable `expiresAt`), is ignored: the directory
