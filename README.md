@@ -31,6 +31,14 @@ game path itself is specified in
 [`xpilot-edge`'s transport protocol](https://github.com/xpilot-org/xpilot-edge/blob/main/docs/TRANSPORT-PROTOCOL.md).
 Shared types and upsert/TTL tests live in [`crates/api`](crates/api).
 
+### Reference patches for game servers
+
+[`patches/`](patches) has ready-to-apply, build-verified patches that make
+**Classic 4.5.5, NG, TNG and Infinity** servers register with this HTTPS meta
+(both `meta.xpilot.org` and `meta2.xpilot.org`, with DNS re-resolution,
+`transports` and `notices` support), plus the shared C helper they are built
+from. See [`patches/README.md`](patches/README.md).
+
 Classic `meta.xpilot.org` is unchanged (DNS-only, UDP `5500` + TCP `4400–4401`
 on `45.55.104.252`). The [`bridge/`](bridge) binary, running on the BeoCloud
 droplet, polls that program port and mirrors every live server to

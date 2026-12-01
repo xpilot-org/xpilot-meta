@@ -564,6 +564,8 @@ Before the UDP port is closed:
 
 ## Implementation
 
+- Reference patches and a C client helper for Classic, NG, TNG and
+  Infinity game servers: [`patches/`](../patches)
 - Worker + Durable Object: [`worker/`](../worker) (`workers-rs`,
   SQLite class `MetaDirectory`, binding `META`, route
   `meta2.xpilot.org/*`). Notices are read from the `NOTICES_JSON`
