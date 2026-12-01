@@ -1,0 +1,33 @@
+# HTTPS meta: Durable Object directory published at meta2.xpilot.org.
+# DNS for that hostname is owned by xpilot-org/xpilot-infra (proxied CNAME).
+# This file only manages the Worker script, DO class, and the HTTP route.
+name = "xpilot-meta"
+main = "build/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+account_id = "3fea5563acad414fa36c40d5c440368f"
+
+[build]
+command = "worker-build --release"
+
+[vars]
+META_NAME = "meta2.xpilot.org"
+SERVER_TTL_SECS = "370"
+
+[durable_objects]
+bindings = [{ name = "META", class_name = "MetaDirectory" }]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["MetaDirectory"]
+
+# Intercepts HTTP(S) for the proxied meta2 record (Pulumi src/dns.ts).
+[[routes]]
+pattern = "meta2.xpilot.org/*"
+zone_name = "xpilot.org"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true

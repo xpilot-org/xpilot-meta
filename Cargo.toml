@@ -1,3 +1,8 @@
+[workspace]
+members = [".", "crates/api", "bridge"]
+exclude = ["worker"]
+resolver = "2"
+
 [package]
 name = "xpilot-meta"
 version = "0.1.0"

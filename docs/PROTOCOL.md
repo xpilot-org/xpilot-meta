@@ -1,5 +1,9 @@
 # XPilot classic meta protocol
 
+The HTTPS API served at `https://meta2.xpilot.org` (Cloudflare Worker +
+Durable Object, plus the UDP/TCP compat bridge) is documented in
+[`HTTPS-API.md`](HTTPS-API.md).
+
 This describes the wire protocol spoken by the classic XPilot meta server
 (`meta.xpilot.org`, the `meta2` daemon), the XPilot 4.5.x game server
 (`src/server/metaserver.c`) and the classic client (`src/client/welcome.c`).

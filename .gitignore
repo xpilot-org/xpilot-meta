@@ -1,3 +1,10 @@
 /target
 __pycache__/
 *.pyc
+
+# Worker / wrangler (also listed in worker/.gitignore)
+worker/target/
+worker/build/
+worker/node_modules/
+worker/.wrangler/
+worker/.dev.vars

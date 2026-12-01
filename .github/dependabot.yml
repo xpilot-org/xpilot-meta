@@ -16,3 +16,19 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: cargo
+    directory: /crates/api
+    schedule:
+      interval: weekly
+  - package-ecosystem: cargo
+    directory: /bridge
+    schedule:
+      interval: weekly
+  - package-ecosystem: cargo
+    directory: /worker
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /worker
+    schedule:
+      interval: weekly

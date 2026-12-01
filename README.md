@@ -10,6 +10,34 @@ and game servers work with it unchanged. It is **stateless**: the only state is
 the set of game servers currently reporting, held in memory. The protocol is
 documented in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
+## HTTPS API (Cloudflare Worker)
+
+The stateful public directory for new clients lives at
+[`https://meta2.xpilot.org`](https://meta2.xpilot.org/v1/servers.json): a Rust
+Cloudflare Worker + SQLite Durable Object (`worker/`) that stores the live
+server table across deploys. Endpoints:
+
+| Path | Purpose |
+| --- | --- |
+| `GET /healthz` | Liveness + Durable Object reachability |
+| `GET /v1/servers.json` | Live list (`Cache-Control: public, max-age=5`, CORS `*`) |
+| `POST /v1/heartbeat` | Upsert/remove, bearer token (compat bridge) or source-IP self-report |
+
+The full schema, including optional `transports` (`webtransport`,
+`certHashSha256`, `websocket`) for `xpilot-edge` servers, is in
+[`docs/HTTPS-API.md`](docs/HTTPS-API.md). Shared types and upsert/TTL tests
+live in [`crates/api`](crates/api).
+
+Classic `meta.xpilot.org` is unchanged (DNS-only, UDP `5500` + TCP `4400–4401`
+on `45.55.104.252`). The [`bridge/`](bridge) binary, running on the BeoCloud
+droplet, polls that program port and mirrors every live server to
+`POST https://meta2.xpilot.org/v1/heartbeat`, attaching `xpilot-edge`
+transports for `game1.xpilot.org:15345` and `:15346`. New clients should try
+HTTPS on `meta` and fall back to `meta2` (see the failover notes in the API
+doc). After the 3–6 month UDP sunset the same Worker will also be bound to
+`meta.xpilot.org`.
+
+
 ## Ports
 
 | Port | Proto | Purpose |
@@ -21,11 +49,13 @@ documented in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 | 4402 | TCP | FAQ port |
 | 4403 | TCP | nick port (always empty — no nick database) |
 
-## Stateless by design
+## Stateless by design (UDP/TCP daemon)
 
-This meta keeps **no nickname / player-name database** and no persistence. The
-only state is the set of game servers currently reporting, held in memory and
-expired automatically. The `nick`/`removenick` commands are accepted but do
+The classic-protocol daemon in this repo keeps **no nickname / player-name
+database** and no on-disk persistence. The only state is the set of game
+servers currently reporting, held in memory and expired automatically. (The
+Cloudflare Worker meta above is the opposite: it *does* persist that live
+table in a Durable Object so restarts never blank the list.) The `nick`/`removenick` commands are accepted but do
 nothing, and port 4403 is always empty. See the end of `docs/PROTOCOL.md` for
 the full list of differences from the classic protocol.
 
