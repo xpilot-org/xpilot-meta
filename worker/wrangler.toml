@@ -13,6 +13,9 @@ command = "worker-build --release"
 [vars]
 META_NAME = "meta2.xpilot.org"
 SERVER_TTL_SECS = "370"
+# JSON array of Notice objects (see docs/HTTPS-API.md). Default empty so no
+# banner is shown until upgrade documentation is ready. Redeploy after edits.
+NOTICES_JSON = "[]"
 
 [durable_objects]
 bindings = [{ name = "META", class_name = "MetaDirectory" }]

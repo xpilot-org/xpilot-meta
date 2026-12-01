@@ -318,9 +318,23 @@ pub struct DirectoryList {
     pub updated_at: String,
     pub count: usize,
     pub servers: Vec<ServerRecord>,
+    /// Active `client` notices. Always present (possibly empty).
+    #[serde(default)]
+    pub notices: Vec<crate::Notice>,
 }
 
-fn clip(s: &str, max: usize) -> String {
+/// `POST /v1/heartbeat` success body.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeartbeatResponse {
+    pub ok: bool,
+    pub upserted: usize,
+    pub removed: usize,
+    /// Active `server` notices. Always present (possibly empty).
+    #[serde(default)]
+    pub notices: Vec<crate::Notice>,
+}
+
+pub(crate) fn clip(s: &str, max: usize) -> String {
     let mut out = String::new();
     for c in s.chars() {
         if out.len() + c.len_utf8() > max {
@@ -336,7 +350,7 @@ fn clip(s: &str, max: usize) -> String {
     out.trim().to_string()
 }
 
-fn clip_opt(s: Option<String>, max: usize) -> Option<String> {
+pub(crate) fn clip_opt(s: Option<String>, max: usize) -> Option<String> {
     let v = clip(s.unwrap_or_default().trim(), max);
     if v.is_empty() {
         None

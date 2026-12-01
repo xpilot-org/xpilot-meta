@@ -24,8 +24,8 @@ server table across deploys. Endpoints:
 | `POST /v1/heartbeat` | Upsert/remove, bearer token (compat bridge) or source-IP self-report |
 
 The full schema, including optional `transports` (`webtransport`,
-`certHashSha256`, `websocket`) for `xpilot-edge` servers, the `meta` /
-`meta2` failover contract, and the UDP end-of-life plan, is in
+`certHashSha256`, `websocket`) for `xpilot-edge` servers, the `notices` array, the `meta` / `meta2` failover contract, and the
+UDP end-of-life plan (end of 2027), is in
 [`docs/HTTPS-API.md`](docs/HTTPS-API.md). The WebTransport / WebSocket
 game path itself is specified in
 [`xpilot-edge`'s transport protocol](https://github.com/xpilot-org/xpilot-edge/blob/main/docs/TRANSPORT-PROTOCOL.md).
@@ -37,8 +37,8 @@ droplet, polls that program port and mirrors every live server to
 `POST https://meta2.xpilot.org/v1/heartbeat`, attaching `xpilot-edge`
 transports for `game1.xpilot.org:15345` and `:15346`. New clients should try
 HTTPS on `meta` and fall back to `meta2` (see the failover notes in the API
-doc). After the 3–6 month UDP sunset the same Worker will also be bound to
-`meta.xpilot.org`.
+doc). After the UDP sunset at the end of 2027 the same Worker will also be
+bound to `meta.xpilot.org`.
 
 
 ## Ports

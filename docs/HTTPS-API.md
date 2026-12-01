@@ -9,7 +9,7 @@ Legacy desktop clients and unpatched game servers keep talking raw TCP/UDP
 to **`meta.xpilot.org`** (`45.55.104.252`, DNS-only). A small compat
 bridge on that host reads the classic program port (TCP `4401`) and
 mirrors every live server into this API, so the two names stay in sync
-during the 3–6 month raw-UDP sunset.
+until the raw-UDP sunset at the **end of 2027**.
 
 The classic UDP/TCP wire protocol remains documented in
 [`PROTOCOL.md`](PROTOCOL.md). The WebTransport / WebSocket game path
@@ -37,6 +37,16 @@ UDP/TCP to `meta2` is dropped at the edge. Community servers that still
 send UDP `5500` to both names continue to reach classic `meta`; the
 `meta2` UDP packets are ignored and the compat bridge keeps the Worker
 in sync.
+
+### DNS re-resolution
+
+Long-running servers and clients **must not** cache the resolved IPv4
+address of `meta.xpilot.org` or `meta2.xpilot.org` for the lifetime of
+the process. Resolve DNS fresh for each new connection, or at least
+**once every 24 hours**, then reconnect using the newly resolved
+address. The cutover of `meta.xpilot.org` onto the Cloudflare Worker
+will change the address behind that name; a process that pins the IP at
+startup would keep talking to the retired VM.
 
 ## Conventions
 
@@ -138,7 +148,8 @@ Live directory. Response headers include
       "expiresAt": 1796114239415,
       "source": "meta-udp-bridge"
     }
-  ]
+  ],
+  "notices": []
 }
 ```
 
@@ -150,6 +161,7 @@ Live directory. Response headers include
 | `updatedAt` | string | UTC timestamp of the listing, RFC 3339 / ISO-8601 with a trailing `Z` and second precision (`2026-12-01T08:31:15Z`) |
 | `count` | integer | `servers.length` after expiry filtering |
 | `servers` | array | Active servers, sorted by `host`, then `port`, then `ip` |
+| `notices` | array | Active `client` notices; always present (possibly `[]`) |
 
 Empty optional strings (`version`, `map`, `mapSize`, `author`, `mode`,
 `players`, `sound`, `free`, `status`) and empty `transports` / `source`
@@ -305,16 +317,105 @@ bulk item, that same fallback.
 #### Success
 
 ```json
-{ "ok": true, "upserted": 19, "removed": 0 }
+{ "ok": true, "upserted": 19, "removed": 0, "notices": [] }
 ```
 
 `upserted` and `removed` count items in **this** request, not the
 directory size. Removing an unknown `(ip, port)` is still `200` with
-`removed: 0`.
+`removed: 0`. `notices` is always present (possibly `[]`) and contains
+the active `server` notices described below. Extra fields on the
+success body are additive; existing publishers that ignore unknown
+properties stay compatible.
 
 Suggested heartbeat interval is the same as classic: about every **5
 minutes**. The default TTL is 370 seconds, so a single missed beat is
 tolerated and two missed beats drop the server.
+
+## Notices
+
+The directory carries a single `notices` array so modern and legacy
+clients and servers can share one source of truth for announcements
+(protocol sunsets, release notes, security advisories, tournament
+alerts). The field is **always present** on `GET /v1/servers.json` and
+`POST /v1/heartbeat` responses (an empty list is `"notices": []`).
+
+Existing clients and servers that ignore unknown JSON fields remain
+compatible.
+
+### Notice object
+
+```json
+{
+  "id": "udp-sunset-2027",
+  "level": "info",
+  "audience": ["client", "server"],
+  "text": "Raw UDP meta sunsets end of 2027. Upgrade guide:",
+  "url": "https://www.xpilot.org/modern/#upgrade",
+  "expiresAt": "2027-12-31T23:59:59Z"
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | string (128) | Stable identifier. Clients dismiss a notice by storing this `id` (for example in `localStorage`); servers log a matching notice at most once per day per `id`. |
+| `level` | string | `info`, `warning`, or `critical` |
+| `audience` | array of strings | Who should see it: `client`, `server`, or both. The array is kept on each returned object. |
+| `text` | string (2048) | Human-readable message |
+| `url` | string (512), optional | Link for more detail, typically `https://www.xpilot.org/modern/#upgrade`. Omitted when empty. |
+| `expiresAt` | string, optional | RFC 3339 / ISO-8601 UTC timestamp (`2027-12-31T23:59:59Z`). The notice is omitted when `expiresAt <= now`. A missing `expiresAt` means the notice does not expire on its own. Omitted when empty. |
+
+`GET /v1/servers.json` returns only active notices whose `audience`
+includes `client`. `POST /v1/heartbeat` returns only active notices
+whose `audience` includes `server`.
+
+### How clients and servers should handle notices
+
+- **Modern clients** (`play.xpilot.org`, `xpilot-web`, patched desktop
+  clients): show a dismissible banner (or equivalent) for each `client`
+  notice. Remember dismissal by `id` so the same notice is not shown
+  again on that device.
+- **Modern servers** (`xpilot-edge`, patched `xpilots`): on each
+  heartbeat response, log any matching `server` notice at most **once
+  per calendar day** per `id` (for example to stdout or the server log).
+- **Legacy desktop clients** (Classic / NG / TNG talking TCP `4401` to
+  `meta.xpilot.org`): the compat bridge projects any active `client`
+  notice into one pinned, read-only informational line in the classic
+  program-port listing (map name / status pointing at
+  `https://www.xpilot.org/modern`). The listing parsers of Classic 4.5.5
+  and NG/TNG must be checked so the extra row cannot crash a client.
+- **Legacy unpatched servers** (UDP `5500` only): classic registration
+  is fire-and-forget and has no response channel. A weekly headless
+  announcement bot reads active `server` notices from this API and posts
+  them in-game on servers that are still registering only via UDP `5500`
+  (honouring empty servers, operator presence, and an opt-out when one
+  is published).
+
+The `4401` projection and the weekly bot are companion services; they
+consume the same `notices` array and do not have their own source of
+truth. They are not part of this Worker.
+
+### Configuration
+
+Notices are configured on the Worker with the `NOTICES_JSON`
+environment variable: a JSON array of notice objects (default `[]`).
+The empty default is intentional so no banner is shown until upgrade
+documentation is ready. Edit the variable in
+[`worker/wrangler.toml`](../worker/wrangler.toml) or the Cloudflare
+dashboard and redeploy.
+
+Invalid JSON, or an individual malformed notice (missing `id` / `text`,
+unknown `level`, unparseable `expiresAt`), is ignored: the directory
+still serves, with only the well-formed, unexpired, audience-matching
+notices. Duplicate `id`s keep the first entry.
+
+Example (do not set this until the upgrade guide is ready):
+
+```toml
+[vars]
+NOTICES_JSON = '''
+[{"id":"udp-sunset-2027","level":"info","audience":["client","server"],"text":"Raw UDP meta sunsets end of 2027. Upgrade guide:","url":"https://www.xpilot.org/modern/#upgrade","expiresAt":"2027-12-31T23:59:59Z"}]
+'''
+```
 
 ## Identity, TTL, and expiry
 
@@ -364,7 +465,12 @@ async function fetchDirectory() {
 Treat as failure (and fall through to the next host): DNS/TCP/TLS
 errors, a non-2xx status, a non-JSON body, or a JSON value that lacks a
 `servers` array. Do not fail over merely because `count` is `0` — an
-empty directory is valid.
+empty directory is valid. Ignore unknown envelope fields (including an
+absent or empty `notices` array) so older clients stay compatible.
+
+Re-resolve `meta.xpilot.org` / `meta2.xpilot.org` on every new
+connection, or at least once every 24 hours — never cache the IP for
+the lifetime of the process (see [DNS re-resolution](#dns-re-resolution)).
 
 Game servers posting heartbeats should use the same host order:
 `POST https://meta.xpilot.org/v1/heartbeat` first, and if that host
@@ -432,9 +538,10 @@ the legacy `play.xpilot.org` gateway to reach its classic UDP port.
 
 ## UDP end-of-life timeline
 
-The window is **3–6 months** from December 2026 (approximately
-March–June 2027). The exact cutover date will be announced to the
-remaining server operators in advance.
+The raw-UDP sunset is **end of 2027** (**December 31, 2027**). The
+exact cutover date will be announced to the remaining server operators
+in advance, including via the `notices` array (legacy TCP `4401` pinned
+entry and the weekly UDP `5500` announcement bot).
 
 | Audience | Today | After UDP EOL |
 | --- | --- | --- |
@@ -446,8 +553,10 @@ Before the UDP port is closed:
 
 1. The bridge will log which servers are still registering only over
    UDP `5500` (no direct HTTPS heartbeat).
-2. Operators of those servers will be contacted and offered the
-   patches / binaries / sidecar from the migration guide.
+2. Operators of those servers will be contacted — through the weekly
+   in-game announcement bot, the `notices` array, and the
+   [`#upgrade` guide](https://www.xpilot.org/modern/#upgrade) — and
+   offered the patches / binaries / sidecar from the migration guide.
 3. `meta.xpilot.org` is cut over to the same Cloudflare Worker (orange
    cloud, HTTPS only). The VM proxy is retired.
 
@@ -455,8 +564,14 @@ Before the UDP port is closed:
 
 - Worker + Durable Object: [`worker/`](../worker) (`workers-rs`,
   SQLite class `MetaDirectory`, binding `META`, route
-  `meta2.xpilot.org/*`)
-- Shared types, upsert/TTL rules, and the classic listing parser:
-  [`crates/api`](../crates/api) (`cargo test -p xpilot-meta-api`)
+  `meta2.xpilot.org/*`). Notices are read from the `NOTICES_JSON`
+  Worker var (default `[]` in `worker/wrangler.toml`).
+- Shared types, upsert/TTL rules, notice filtering, and the classic
+  listing parser: [`crates/api`](../crates/api)
+  (`cargo test -p xpilot-meta-api`)
 - BeoCloud compat bridge: [`bridge/`](../bridge), configured by
-  `/etc/xpilot-meta-bridge.env` (mode `0600`, not in git)
+  `/etc/xpilot-meta-bridge.env` (mode `0600`, not in git). The bridge
+  will also project active `client` notices into the classic TCP
+  `4401` listing.
+- The weekly UDP `5500` announcement bot is a companion service that
+  reads `server` notices from this API; it is not part of this Worker.

@@ -10,8 +10,9 @@ use serde::Deserialize;
 use wasm_bindgen::JsValue;
 use worker::*;
 use xpilot_meta_api::{
-    parse_bearer, parse_ttl_secs, rfc3339_secs, server_id, token_eq, DirectoryList, HeartbeatItem,
-    HeartbeatRequest, ServerRecord, Transports,
+    notices_from_env, parse_bearer, parse_ttl_secs, rfc3339_secs, server_id, token_eq,
+    DirectoryList, HeartbeatItem, HeartbeatRequest, HeartbeatResponse, ServerRecord, Transports,
+    AUDIENCE_CLIENT, AUDIENCE_SERVER,
 };
 
 const MAX_BODY_BYTES: usize = 64 * 1024;
@@ -253,6 +254,7 @@ impl DurableObject for MetaDirectory {
                     updated_at: rfc3339_secs(now),
                     count: servers.len(),
                     servers,
+                    notices: self.notices_for(AUDIENCE_CLIENT, now),
                 };
                 let mut resp = json_response(200, &body)?;
                 resp.headers_mut()
@@ -291,11 +293,12 @@ impl DurableObject for MetaDirectory {
                 self.ensure_alarm().await?;
                 json_response(
                     200,
-                    &serde_json::json!({
-                        "ok": true,
-                        "upserted": upserted,
-                        "removed": removed,
-                    }),
+                    &HeartbeatResponse {
+                        ok: true,
+                        upserted,
+                        removed,
+                        notices: self.notices_for(AUDIENCE_SERVER, now),
+                    },
                 )
             }
             _ => error_json(404, "not found"),
@@ -313,6 +316,11 @@ impl MetaDirectory {
     fn ttl_secs(&self) -> u64 {
         let raw = self.env.var("SERVER_TTL_SECS").ok().map(|v| v.to_string());
         parse_ttl_secs(raw.as_deref())
+    }
+
+    fn notices_for(&self, audience: &str, now: i64) -> Vec<xpilot_meta_api::Notice> {
+        let raw = self.env.var("NOTICES_JSON").ok().map(|v| v.to_string());
+        notices_from_env(raw.as_deref(), audience, now)
     }
 
     async fn ensure_alarm(&self) -> Result<()> {
