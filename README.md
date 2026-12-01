@@ -1,14 +1,9 @@
 # xpilot-meta
 
+> Part of [XPilot Web](https://github.com/xpilot-org/xpilot-web), bringing XPilot to the web era. See that repo for the architecture, protocols, and roadmap.
+
 A modern, **Rust-based** reimagining of the XPilot meta server, compatible with
 the classic meta protocol, plus the HTTPS meta at `meta2.xpilot.org`.
-
-Part of bringing XPilot to the web era: see
-[`xpilot-web`](https://github.com/xpilot-org/xpilot-web) for the protocol specs,
-the `xpilot-edge` sidecar, and the reference server patches, and
-[`xpilot-play`](https://github.com/xpilot-org/xpilot-play) /
-[`xpilot-js`](https://github.com/xpilot-org/xpilot-js) for the browser lobby and
-client. Overview: [www.xpilot.org/modern/](https://www.xpilot.org/modern/).
 
 XPilot clients discover public game servers by talking to a meta server, which
 keeps a live directory of the game servers currently online. `xpilot-meta`
