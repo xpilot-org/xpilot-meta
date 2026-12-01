@@ -19,7 +19,7 @@ JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
 mkdir -p "$WORK"
 
 # Pinned upstream commits the patches were generated and verified against.
-CLASSIC_REPO=https://github.com/xpilot-org/xpilot.git
+CLASSIC_REPO=https://github.com/xpilot-org/xpilot-classic.git
 CLASSIC_REV=d64906a0c9eb18f26650afcc9f095cb92554c570
 NG_REPO=https://github.com/ksoderbl/xpilot-ng.git
 NG_REV=058b50d2caca4a1e38a85f7b998b0a0778d322b0
@@ -27,7 +27,6 @@ TNG_REPO=https://github.com/birgander2/XPilot-TNG.git
 TNG_REV=9afa711df2c9f4e53567158d8a1c8bf20dd4e2e4
 INF_REPO=https://github.com/kekyo/xpilot-infinity.git
 INF_REV=8f6b23ce8af4cce5f184adaa75f2c4f0bdbbeffd
-SERVERS_REPO=https://github.com/xpilot-org/xpilot-servers.git
 
 clone() { # repo rev dir
     rm -rf "$3"; mkdir -p "$3"
@@ -39,17 +38,15 @@ clone() { # repo rev dir
 step() { printf '\n=== %s\n' "$*"; }
 
 verify_classic() {
-    step "classic 4.5.5 (xpilot-org/xpilot @ $CLASSIC_REV)"
+    step "classic 4.5.5 (xpilot-org/xpilot-classic @ $CLASSIC_REV)"
     clone $CLASSIC_REPO $CLASSIC_REV "$WORK/classic"
     git -C "$WORK/classic" apply --check "$HERE/classic-4.5.5-https-meta.patch"
     echo "git apply --check: OK"
     git -C "$WORK/classic" apply "$HERE/classic-4.5.5-https-meta.patch"
-    # The pristine tree needs the modern-toolchain build patches that
-    # xpilot-org/xpilot-servers (branch classic) applies to every build.
-    clone $SERVERS_REPO classic "$WORK/classic-servers"
-    for p in "$WORK"/classic-servers/patches/0002-*.patch "$WORK"/classic-servers/patches/0003-*.patch; do
-        patch -s -p1 -d "$WORK/classic" < "$p"
-    done
+    # A pristine 4.5.5 tree needs three Makefile.std tweaks to compile on a
+    # current GNU toolchain (see classic-4.5.5-modern-toolchain.patch).
+    git -C "$WORK/classic" apply --check "$HERE/classic-4.5.5-modern-toolchain.patch"
+    git -C "$WORK/classic" apply "$HERE/classic-4.5.5-modern-toolchain.patch"
     make -C "$WORK/classic/src" -f Makefile.std make-common make-server \
         CC=gcc CFLAGS="-DSERVER_SOUND -I../common -I../client -I../../lib -Wall -std=gnu89 -O2" \
         MLIB=-lm XLIB= 2>&1 | tail -3

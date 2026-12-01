@@ -10,18 +10,14 @@ their own tree.
 
 | Server family | Patch | Pinned upstream | Also adds |
 | --- | --- | --- | --- |
-| Classic 4.5.5 | [`classic-4.5.5-https-meta.patch`](classic-4.5.5-https-meta.patch) | [`xpilot-org/xpilot`](https://github.com/xpilot-org/xpilot) `d64906a` | |
+| Classic 4.5.5 | [`classic-4.5.5-https-meta.patch`](classic-4.5.5-https-meta.patch) | [`xpilot-org/xpilot-classic`](https://github.com/xpilot-org/xpilot-classic) `d64906a` | |
 | XPilot NG 4.7.3 | [`ng-https-meta.patch`](ng-https-meta.patch) | [`ksoderbl/xpilot-ng`](https://github.com/ksoderbl/xpilot-ng) `058b50d` (GitHub mirror of the SourceForge CVS) | daily meta DNS re-resolve (UDP path) |
 | XPilot TNG 5.1.0 | [`tng-https-meta.patch`](tng-https-meta.patch) | [`birgander2/XPilot-TNG`](https://github.com/birgander2/XPilot-TNG) `9afa711` (the commit `game1.xpilot.org:15346` runs) | daily meta DNS re-resolve (UDP path); CMake option `META_HTTPS` |
 | XPilot Infinity 5.4.0 | [`infinity-https-meta-and-multiorigin.patch`](infinity-https-meta-and-multiorigin.patch) | [`kekyo/xpilot-infinity`](https://github.com/kekyo/xpilot-infinity) `8f6b23c` | multi-origin `-webOrigin`; `-metaWebsocketUrl`; one record per listener; daily meta DNS re-resolve (UDP path) |
 
-[`xpilot-org/xpilot-servers`](https://github.com/xpilot-org/xpilot-servers) is
-not a fifth server: it holds the Docker images that *build* these families
-from their upstream sources (branch `classic` = Classic 4.5.5 at
-`game1.xpilot.org:15345`, branch `tng` = TNG 5.1.0 at `:15346`, `main` = a
-Nix set-up for NG and BloodsPilot). The patches target the upstream sources,
-so a Dockerfile only has to add `libcurl4-openssl-dev` (build) / `libcurl4`
-(runtime) and one more `patch -p1` step. BloodsPilot has no patch yet.
+A package or image that builds from these upstream sources only has to add
+`libcurl4-openssl-dev` (build) / `libcurl4` (runtime) and one more
+`patch -p1` step (Classic also wants the modern-toolchain patch below).
 
 ## What every patch does
 
@@ -38,14 +34,14 @@ that server's `metaserver.c`:
   from the directory immediately instead of after the 370 s TTL.
 * **Both hosts, always.** Each heartbeat goes to **`https://meta.xpilot.org`
   and `https://meta2.xpilot.org`**, just like classic XPilot always reported
-  to both names. Today only `meta2` speaks this API (`meta` is still UDP/TCP
-  only and fails TLS); the failed host is logged once per six hours and the
-  other one is used. When `meta.xpilot.org` is cut over to the Worker the
-  patched servers need **no change and no restart**.
+  to both names. A host that is down or unreachable is logged once per six
+  hours and the other one is used; success on either is success. A DNS or
+  address change is picked up on the next heartbeat with **no change and no
+  restart**.
 * **No cached DNS.** Every request uses a fresh libcurl handle with the DNS
-  cache disabled, so the `meta.xpilot.org` cutover is picked up on the next
-  heartbeat. (NG, TNG and Infinity resolved the *UDP* meta addresses once at
-  startup; those patches re-resolve them every 24 h like Classic already did.)
+  cache disabled, so either host can move without a restart. (NG, TNG and
+  Infinity resolved the *UDP* meta addresses once at startup; those patches
+  re-resolve them every 24 h like Classic already did.)
 * **Never blocks the game.** Heartbeats are sent from one background thread
   (POSIX threads, all signals blocked in it). Pending updates are coalesced
   per contact port; a `remove` is never overwritten by a later update.
@@ -121,7 +117,7 @@ Then build as usual. Per family:
 
 | Family | Build notes |
 | --- | --- |
-| **Classic** | `make -C src -f Makefile.std linux`. Adds `META_HTTPS_LIBS = -lcurl -lpthread` to `src/Makefile.std` and `Imakefile`. A pristine `xpilot-org/xpilot` tree needs the modern-toolchain build patches from [`xpilot-servers`](https://github.com/xpilot-org/xpilot-servers/tree/classic/patches) (`0002`, `0003`) to build on a current glibc/binutils; they do not conflict with this patch. |
+| **Classic** | `make -C src -f Makefile.std linux`. Adds `META_HTTPS_LIBS = -lcurl -lpthread` to `src/Makefile.std` and `Imakefile`. A pristine [`xpilot-org/xpilot-classic`](https://github.com/xpilot-org/xpilot-classic) tree (4.5.5, pre-C99) also needs [`classic-4.5.5-modern-toolchain.patch`](classic-4.5.5-modern-toolchain.patch) to compile on a current GNU toolchain: `-std=gnu89`, drop the non-existent `-fstrict-prototype`, and use `$(AR) rcs` instead of `ar cql` (modern binutils rejects the `l` modifier). The two patches do not conflict; apply either first. The HTTPS patch also applies on current `main` (a docs-only commit after `d64906a`). |
 | **NG** | Autotools: `./configure && make` (the patch edits `Makefile.am` **and** the generated `Makefile.in`, so no `autoreconf` is needed). CMake: `find_package(CURL)` is added to `src/server/CMakeLists.txt`. |
 | **TNG** | CMake: on by default except on Windows; `-DMETA_HTTPS=OFF` builds without libcurl (the code is under `#ifdef XPILOT_META_HTTPS`). |
 | **Infinity** | Autotools (`Makefile.am` + `Makefile.in` edited). Without libcurl: `make META_HTTPS_DEFS=-DXPILOT_NO_META_HTTPS META_HTTPS_LIBS=`. Also sets `DEFAULT_INCLUDES = -I$(top_builddir)` for `src/server` so its local `sched.h` no longer shadows the system `<sched.h>` that `<pthread.h>` needs. |
@@ -163,9 +159,9 @@ escaping, Latin-1 to UTF-8, `remove`, `transports` from the environment,
 notice parsing and once-per-day dedupe, ordered failover (dead host,
 non-directory body, good host), per-port coalescing, `remove` precedence, and
 flush on `meta_https_shutdown()`, against [`mock_meta.py`](common/mock_meta.py).
-A live, read-only `GET` with `meta_https_fetch_servers()` also worked:
-`meta.xpilot.org` currently fails TLS (`tlsv1 alert internal error`), the
-fetch logs that and succeeds on `meta2.xpilot.org` (18 servers).
+A live, read-only `GET` with `meta_https_fetch_servers()` also worked: the
+helper tries the hosts in order (`meta`, then `meta2`) and returns the first
+directory envelope it gets.
 
 **Not verified, so treat as untested:**
 
@@ -175,17 +171,17 @@ fetch logs that and succeeds on `meta2.xpilot.org` (18 servers).
 * Windows, macOS and the Infinity WASM/npm server build (the opt-out flags
   exist for them but were not exercised).
 * A heartbeat against the **production** Worker. The tests use a local mock
-  so no fake server was registered on `meta2.xpilot.org`; run a patched
+  so no test server was registered in the public directory; run a patched
   server with `-reportMeta` to see it appear in
-  `https://meta2.xpilot.org/v1/servers.json`.
+  `https://meta.xpilot.org/v1/servers.json` (or `https://meta2.xpilot.org/v1/servers.json`).
 
 ## Behaviour to know about
 
 * The HTTPS record is created by the server's own address; a server behind
   NAT reports its public egress IP, same as UDP.
-* Until `meta.xpilot.org` serves this API, every heartbeat makes one failing
-  TLS attempt against it (5 s connect timeout, on the background thread). The
-  first failure and then one per six hours are logged.
+* If one of the two meta hosts is unreachable, every heartbeat still makes
+  one attempt against it (5 s connect timeout, on the background thread).
+  The first failure and then one per six hours are logged.
 * On a clean shutdown the server waits for the queue to drain: worst case
   about 10 s per queued record if both meta hosts are unreachable.
 * The compat bridge on `meta.xpilot.org` also mirrors UDP-registered servers

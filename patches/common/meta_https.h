@@ -10,14 +10,14 @@
  * Both https://meta.xpilot.org and https://meta2.xpilot.org are used by
  * default, exactly like classic XPilot always queried both names:
  *
- *   - servers POST every heartbeat to BOTH hosts (one may be down, or still
- *     UDP-only during the transition; success on either is success);
+ *   - servers POST every heartbeat to BOTH hosts (one may be down or
+ *     unreachable; success on either is success);
  *   - clients GET from the hosts IN ORDER and fail over to the next one on a
  *     connect/TLS error, a non-200 status, or a body that is not a directory.
  *
  * DNS is never cached: every request uses a fresh libcurl easy handle with
- * the DNS cache disabled, so the cutover of meta.xpilot.org onto the
- * Cloudflare Worker needs no restart of a long-running server.
+ * the DNS cache disabled, so a DNS or address change of either meta host
+ * is picked up on the next request with no restart of a long-running server.
  *
  * Heartbeats are sent from one background thread (POSIX threads) so a slow
  * or unreachable meta host can never stall the game loop. On platforms
