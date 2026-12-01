@@ -35,7 +35,7 @@ output is checked against what a real client would accept.
 ## Reference oracle
 
 No classic code is vendored here. `oracle/Dockerfile.classic` builds the classic
-meta from a local checkout of the `xpilot-org/xpilot-meta-classic` repo, used
+meta from a local checkout of the classic meta source (closed source, not public), used
 only to confirm the suite describes real classic behaviour. Its one build-time
 change shortens the hard-coded `MAX_SILENT` expiry so the expiry tests finish
 quickly.
@@ -43,9 +43,9 @@ quickly.
 ```sh
 # build the oracle from the private classic checkout (two expiry variants)
 docker build -f oracle/Dockerfile.classic --build-arg MAX_SILENT=20 \
-  -t xpilot-meta-classic-oracle:short   /path/to/xpilot-meta-classic
+  -t xpilot-meta-classic-oracle:short   /path/to/classic-meta-source
 docker build -f oracle/Dockerfile.classic --build-arg MAX_SILENT=370 \
-  -t xpilot-meta-classic-oracle:default /path/to/xpilot-meta-classic
+  -t xpilot-meta-classic-oracle:default /path/to/classic-meta-source
 ```
 
 ## Running

@@ -1,7 +1,14 @@
 # xpilot-meta
 
 A modern, **Rust-based** reimagining of the XPilot meta server, compatible with
-the classic meta protocol.
+the classic meta protocol, plus the HTTPS meta at `meta2.xpilot.org`.
+
+Part of bringing XPilot to the web era: see
+[`xpilot-web`](https://github.com/xpilot-org/xpilot-web) for the protocol specs,
+the `xpilot-edge` sidecar, and the reference server patches, and
+[`xpilot-play`](https://github.com/xpilot-org/xpilot-play) /
+[`xpilot-js`](https://github.com/xpilot-org/xpilot-js) for the browser lobby and
+client. Overview: [www.xpilot.org/modern/](https://www.xpilot.org/modern/).
 
 XPilot clients discover public game servers by talking to a meta server, which
 keeps a live directory of the game servers currently online. `xpilot-meta`
@@ -24,20 +31,20 @@ server table across deploys. Endpoints:
 | `POST /v1/heartbeat` | Upsert/remove, bearer token (compat bridge) or source-IP self-report |
 
 The full schema, including optional `transports` (`webtransport`,
-`certHashSha256`, `websocket`) for `xpilot-edge` servers, the `notices` array, the `meta` / `meta2` failover contract, and the
+`certHashSha256`, `websocket`) for servers behind the `xpilot-edge` sidecar, the `notices` array, the `meta` / `meta2` failover contract, and the
 UDP end-of-life plan (end of 2027), is in
-[`docs/HTTPS-API.md`](docs/HTTPS-API.md). The WebTransport / WebSocket
+[`xpilot-web/protocols/HTTPS-API.md`](https://github.com/xpilot-org/xpilot-web/blob/main/protocols/HTTPS-API.md). The WebTransport / WebSocket
 game path itself is specified in
-[`xpilot-edge`'s transport protocol](https://github.com/xpilot-org/xpilot-edge/blob/main/docs/TRANSPORT-PROTOCOL.md).
+[`xpilot-web/protocols/TRANSPORT-PROTOCOL.md`](https://github.com/xpilot-org/xpilot-web/blob/main/protocols/TRANSPORT-PROTOCOL.md).
 Shared types and upsert/TTL tests live in [`crates/api`](crates/api).
 
 ### Reference patches for game servers
 
-[`patches/`](patches) has ready-to-apply, build-verified patches that make
+[`xpilot-web/patches`](https://github.com/xpilot-org/xpilot-web/tree/main/patches) has ready-to-apply, build-verified patches that make
 **Classic 4.5.5, NG, TNG and Infinity** servers register with this HTTPS meta
 (both `meta.xpilot.org` and `meta2.xpilot.org`, with DNS re-resolution,
 `transports` and `notices` support), plus the shared C helper they are built
-from. See [`patches/README.md`](patches/README.md).
+from. See [`xpilot-web/patches/README.md`](https://github.com/xpilot-org/xpilot-web/blob/main/patches/README.md).
 
 Classic `meta.xpilot.org` is unchanged (DNS-only, UDP `5500` + TCP `4400–4401`
 on `45.55.104.252`). The [`bridge/`](bridge) binary, running on the BeoCloud
