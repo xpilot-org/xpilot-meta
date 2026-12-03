@@ -8,7 +8,7 @@
 #
 # MAX_SILENT (server expiry, classic default 370 s) can be shortened so the
 # expiry tests finish quickly. Nothing else is changed.
-FROM gcc:11 AS build
+FROM gcc:16 AS build
 ARG MAX_SILENT=370
 COPY src /xpilot/src
 COPY doc /xpilot/doc
